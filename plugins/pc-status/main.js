@@ -63,9 +63,8 @@ let memory = null;
 // and on a PecoFence before 0.5.2, which has no pf.sys.gpu.
 let gpus = [];
 let drives = [];
-let ip;
-let ipAsked = 0;
-let copiedUntil = 0;
+
+
 let busy = false;
 let shown = "";
 
@@ -88,12 +87,7 @@ function rows() {
     });
   });
   out.push({ separator: true });
-  if (ip === undefined) out.push({ text: t.findingIp, color: "gray", icon: "📋" });
-  else if (ip === null) out.push({ text: t.noIp, color: "gray", icon: "📋" });
-  else {
-    const copied = pf.time.now() < copiedUntil;
-    out.push({ id: "ip", text: fill(copied ? t.copied : t.ip, ip), tip: t.ipTip, icon: "📋" });
-  }
+
   out.push({ id: "taskmgr", text: t.taskmgr, icon: "📈" });
   // The drives come last: when the fence is too short for all rows, they are what is cut.
   out.push({ separator: true });
@@ -123,23 +117,21 @@ function draw() {
 async function refresh() {
   if (busy) return;
   busy = true;
-  const now = pf.time.now();
-  const askIp = now - ipAsked >= 30000;
-  if (askIp) ipAsked = now;
+
+
   try {
-    const [c, m, g, d, i] = await Promise.all([
-      pf.sys.cpu().catch(() => null),
-      pf.sys.memory().catch(() => null),
-      pf.sys.gpu ? pf.sys.gpu().catch(() => gpus) : gpus,
-      pf.sys.drives().catch(() => drives),
-      askIp ? pf.sys.ip().catch(() => null) : ip,
-    ]);
+const [c, m, g, d] = await Promise.all([
+  pf.sys.cpu().catch(() => null),
+  pf.sys.memory().catch(() => null),
+  pf.sys.gpu ? pf.sys.gpu().catch(() => gpus) : gpus,
+  pf.sys.drives().catch(() => drives),
+]);
     cpu = c;
     memory = m;
     // A card whose load Windows cannot tell (load null) gets no row.
     gpus = Array.isArray(g) ? g.filter((card) => card && typeof card.load === "number") : [];
     drives = Array.isArray(d) ? d : [];
-    ip = i;
+  
   } finally {
     busy = false;
   }
@@ -150,16 +142,10 @@ pf.on("start", () => {
   draw();
   refresh();
 });
+
 pf.on("show", refresh);
 pf.every(2, refresh);
 
 pf.on("click", (e) => {
   if (e.id === "taskmgr") pf.openSystem("taskmgr").catch(() => {});
-  if (e.id === "ip" && ip) {
-    pf.clipboard.setText(ip).then(() => {
-      copiedUntil = pf.time.now() + 2000;
-      draw();
-      pf.after(2, draw);
-    }, () => {});
-  }
 });
